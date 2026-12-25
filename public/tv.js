@@ -8,7 +8,12 @@ import { Sound } from '/audio.js';
 
 const $ = id => document.getElementById(id);
 const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
-const beach = new Beach($('c'));
+// load the beach first, showing progress on the title card
+const bar = $('loadbar');
+const beach = await Beach.load($('c'), f => { bar.style.width = `${Math.round(f * 100)}%`; }).catch(e => {
+  console.error(e); showError('This screen could not start the 3D beach. Try Chrome or Edge on a computer with a graphics card.'); throw e;
+});
+$('load').classList.add('done'); setTimeout(() => $('load').remove(), 1400);
 window.__beach = beach;   // handy for debugging from the console
 const sound = new Sound();
 let S = null, P = null;           // current and previous server snapshot
@@ -29,7 +34,8 @@ async function newRoom() {
 }
 function connect(c) {
   code = c;
-  history.replaceState(null, '', '/tv?room=' + c);
+  const q = new URLSearchParams(location.search).get('q');   // ?q=ultra or ?q=low survives a reload
+  history.replaceState(null, '', '/tv?room=' + c + (q ? '&q=' + encodeURIComponent(q) : ''));
   try { sessionStorage.setItem('cocktail-shack-tv', c); } catch (e) {}
   conn = new Conn(c, 'tv', {
     onMessage: m => {
@@ -53,7 +59,7 @@ function caption(t) { $('cap').textContent = t || ''; }
 function topBadges() {
   if (!S || S.phase === 'lobby') { $('tl').innerHTML = ''; $('tr').innerHTML = ''; return; }
   const f = S.fixture, c = S.costs;
-  $('tl').innerHTML = S.phase === 'finale' ? `<div class="pillbox wk">Final standings</div>`
+  $('tl').innerHTML = S.phase === 'finale' ? ''
     : `<div class="pillbox wk">Week ${S.week} of ${S.weeks}</div>${f ? `<div class="pillbox">${esc(fixtureText(f))}</div>` : ''}`;
   const wx = S.weather && S.phase !== 'briefing' && S.phase !== 'planning' ? S.weather : S.forecast;
   const lbl = S.weather && S.phase !== 'briefing' && S.phase !== 'planning' ? S.weatherLabel : `Forecast: ${S.forecastLabel}`;
@@ -139,15 +145,14 @@ function renderResults() {
 
 function renderFinale() {
   const st = S.standings;
-  const order = [1, 0, 2].map(i => st[i]).filter(Boolean);
-  const h = { 1: 26, 2: 19, 3: 14 };
+  const order = [1, 0, 2, 3].map(i => st[i]).filter(Boolean);
+  const h = { 1: 17.5, 2: 16, 3: 15, 4: 14.4 };
   const medal = { 1: '🥇', 2: '🥈', 3: '🥉' };
   const solo = st.length === 1;
   const tie = st.filter(x => x.position === 1).length > 1;
-  $('finale').innerHTML = `<h1>${solo ? esc(st[0].bar) : tie ? '🏆 A tie at the top!' : `🏆 ${esc(st[0].bar)} takes the beach!`}</h1>
-    <div class="podium">${order.map(s => `<div class="step" style="background:${s.out ? '#94a3b8' : s.colour};height:calc(var(--u)*${h[Math.min(3, s.position)] || 12})">
-      ${pic(s.slot, '#fff', 'face', s.initials, 'rgba(255,255,255,.25)')}<div class="m">${s.out ? '🏚️' : medal[s.position] || ''}</div><div class="n">${esc(s.bar)}</div><div class="w">${money(s.netWorth)}</div></div>`).join('')}</div>
-    ${st.length > 3 || st.some(s => s.out) ? `<table class="lb" style="max-width:40em;margin:0 auto">${st.map(s => `<tr class="${s.out ? 'out' : ''}"><td class="bar"><b>${s.position}</b>${pic(s.slot, s.colour, 'pic', s.initials)}${esc(s.bar)}${s.out ? ' OUT' : ''}</td><td>${money(s.netWorth)}${s.debt ? ` <span class="neg">(owes ${money(s.debt)})</span>` : ''}</td></tr>`).join('')}</table>` : ''}
+  $('finale').innerHTML = `<h1 class="logo">${solo ? esc(st[0].bar) : tie ? 'A tie at the top!' : `${esc(st[0].bar)} takes the beach!`}</h1>
+    <div class="podium">${order.map(s => `<div class="step" style="background:${s.out ? '#94a3b8' : s.colour};height:calc(var(--u)*${h[s.position] || 15})">
+      ${pic(s.slot, '#fff', 'face', s.initials, 'rgba(255,255,255,.25)')}<div class="m">${s.out ? '🏚️' : medal[s.position] || '🍹'}</div><div class="n">${esc(s.bar)}</div><div class="w">${money(s.netWorth)}</div>${s.debt ? `<div class="d">owes ${money(s.debt)}</div>` : s.out ? '<div class="d">Out</div>' : ''}</div>`).join('')}</div>
     <div class="hint">Press <span class="kbd">Enter</span> or tap Play again on a phone for another game with the same bars.</div>`;
   show('finale', true);
 }
@@ -293,7 +298,8 @@ function enterPhase() {
       renderFinale();
       const w = S.standings[0];
       caption(S.standings.length > 1 ? `Champion of the sand: ${w.bar}, ${money(w.netWorth)}.` : `Final net worth: ${money(w.netWorth)}.`);
-      if (!w.out) { sound.fanfare(); setTimeout(() => sound.riff(), 1200); startConfetti(); }
+      beach.finale(w.slot, !w.out);
+      if (!w.out) { sound.fanfare(); setTimeout(() => sound.riff(), 1200); setTimeout(() => { if (S.phase === 'finale') sound.party(true); }, 4200); startConfetti(); }
       else sound.wrong();
       break;
     }
@@ -326,12 +332,13 @@ function frame() {
     const ds = beach.dayState();
     for (const b of S.bars) {
       const p = beach.screenPos(b.slot, 21); if (!p) continue;
-      const pos = `left:${Math.max(80, Math.min(innerWidth - 80, p.x))}px;top:${Math.max(60, p.y)}px`;
+      const u = Math.min(innerWidth / 100, innerHeight * .0178), out = b.slot < 2 && S.bars.length > 2 ? (b.slot ? 2.4 : -2.4) * u : 0, edge = (S.phase === 'matchday' ? 10 : 8) * u;
+      const pos = `left:${Math.max(edge, Math.min(innerWidth - edge, p.x + out))}px;top:${Math.max(60, p.y)}px`;
       if (S.phase === 'planning' && b.status === 'active') {
         html += `<div class="tag3d ${b.away ? 'away' : b.locked ? 'locked' : ''}" style="${pos}">${b.away ? '📵 Away' : b.locked ? '🔒 Locked in' : '✏️ Planning'}</div>`;
       } else if (S.phase === 'matchday' && ds?.bars[b.slot]) {
         const d = ds.bars[b.slot];
-        html += `<div class="tag3d counter" style="${pos};background:${b.colour}">${d.served}<small> / ${d.mixed}</small>${d.served && d.served === d.mixed ? ' <small>SOLD OUT</small>' : ''}</div>`;
+        html += `<div class="tag3d counter" style="${pos};background:${b.colour}">${d.served}<small>${d.served && d.served === d.mixed ? 'SOLD OUT' : ` / ${d.mixed}`}</small></div>`;
       } else if (S.phase === 'matchday' && S.script && !ds) {
         const sb = S.script.bars.find(x => x.slot === b.slot);
         if (sb) html += `<div class="tag3d counter" style="${pos};background:${b.colour}">0<small> / ${sb.mixed}</small></div>`;

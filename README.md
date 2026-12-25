@@ -4,7 +4,7 @@ A beachside business game for 1 to 4 players, rebuilt from the *Game Design & Bu
 The TV shows a living 3D beach (three.js); each player's phone is a private control panel for stock,
 staff and prices. Twelve Saturdays, one shared crowd, and the richest bar takes the beach.
 
-Inspired by the 1983 BBC Micro school simulation *Tea Shop*. All code, art and music here are original.
+Inspired by the 1983 BBC Micro school simulation *Tea Shop*. All code and music here are original; the art mixes original work with public-domain assets (credited below).
 
 ## Playing
 
@@ -16,7 +16,7 @@ Each week: **Briefing** (forecast, fixture, costs) → **Planning** on phones (9
 **Results** (leaderboard on the TV, private report on each phone) → next Saturday.
 
 Host keys on the TV: **Enter** start / skip results · **F** full screen · **M** mute · **Esc** host menu
-(settings, computer bars, remove a player, end game) · **D** debug overlay. The first key press also turns the sound on.
+(settings, computer bars, remove a player, end game) · **D** debug overlay (frame rate and quality step). The first key press also turns the sound on.
 
 ## How it works
 
@@ -25,8 +25,14 @@ Host keys on the TV: **Enter** start / skip results · **F** full screen · **M*
 | `src/engine.js` | The rules: a pure, seeded, deterministic library. Weather, crowd and sales, staff, loans, bankruptcy, feedback, autopilot, computer bars. Every number is from the handbook. |
 | `src/worker.js` | Cloudflare Worker plus one **Durable Object per room**. The room is the authoritative game server: it runs the phase machine on alarms, validates every command, settles each day with the engine, and sends the TV only public state and each phone only its own private state. |
 | `public/tv.html`, `tv.js` | The TV: overlays for every phase, host controls, and playback of the server's day script. |
-| `public/scene.js` | The three.js beach: textured sand and sea out to the horizon, sky, ship, sailboat and banner plane; bars with staff and queues; beachgoers and stands that fill with the weather and the fixture; events (the juice van at the front, seagulls, extra time, storm). |
-| `public/volleyball.js` | Beach volleyball on match days: serve, bump, set and spike rallies on projectile physics, with players who run to where the ball will land, jump to spike and block, and celebrate points. |
+| `public/scene.js` | The TV's director: who stands where, what the weather and events do, and where the camera goes. |
+| `public/gfx/world.js` | Sky, sun, sea, sand and the six looks (sunny, scorcher, cloudy, chilly, storm, party). Photographic HDR skies light everything; the waves, the wash up the beach and the wet sand share one clock. |
+| `public/gfx/people.js` | The crowd: up to 640 skinned people drawn in a few dozen instanced calls, with varied builds, skin, hair and clothes, motion-captured animation, and arms that reach for the ball or a shaker. |
+| `public/gfx/kit.js`, `props.js` | Materials and models: bars, signs, palms, parasols, lifeguard tower, pier, boats, plane, juice van, party stage. |
+| `public/gfx/volleyball.js` | Beach volleyball on match days: rallies on projectile physics, a live scoreboard and an umpire. |
+| `public/gfx/fx.js` | Rain, lightning, torches, fireworks, confetti, splashes, and the gulls and the dog. |
+| `public/gfx/post.js` | The camera's finish: ambient occlusion, bloom, sun rays, depth of field, film tone and colour grading, raindrops on the lens. |
+| `public/assets/` | Skies, textures and models (about 20 MB, loaded once behind a title card, then cached). |
 | `public/audio.js` | All sound, generated with the Web Audio API (title riff, till chimes, rain and so on). |
 | `public/play.html`, `play.js` | The phone controller. |
 | `public/net.js` | Shared WebSocket client with reconnection, heartbeat and clock sync. |
@@ -84,6 +90,13 @@ Changes from the handbook:
 - The four bar positions and the camera are pulled in a little so every bar fits a 16:9 TV, and room codes are claimed
   with a short `/api/new` call before the TV opens its socket.
 
+## Graphics quality
+
+The TV page is made for a laptop or PC with a graphics card, in Chrome or Edge. It starts at full quality (up to about 1440p) and
+eases off in up to three steps if the frame rate stays under 44. Add `?q=ultra` to `/tv` to stay at full quality whatever happens,
+or `?q=low` to start at the lowest step on a weaker machine. Visitors who ask for reduced motion get a still camera,
+no lightning flashes and no confetti.
+
 ## Developing
 
 Needs Node.js 20 or later.
@@ -96,7 +109,8 @@ node tests/server.mjs 3 8 # a whole 8-week game over WebSockets against the dev 
 node tests/e2e.cjs 2      # TV + three phones in real browsers, with screenshots (needs Playwright)
 ```
 
-`npm run build` copies three.js and the QR library into `public/vendor/` (they're committed, so deploys need no build).
+`npm run build` bundles three.js and copies its add-ons and the QR library into `public/vendor/` (they're committed, so deploys need no build).
+The scripts in `tools/` made the files in `public/assets/`; they're only needed to change the art.
 
 ## Hosting on Cloudflare
 
@@ -104,3 +118,13 @@ node tests/e2e.cjs 2      # TV + three phones in real browsers, with screenshots
 Connect the repository in Cloudflare (**Workers & Pages → Create → Import a repository**) and every push to `main`
 deploys. Or run `npx wrangler deploy` once you're logged in with `npx wrangler login`.
 Durable Objects with SQLite storage are available on the Workers free plan.
+
+## Art credits
+
+Every third-party asset is CC0 (public domain); credit isn't required, but it's deserved:
+
+- Skies, textures, rocks and beach props: [Poly Haven](https://polyhaven.com)
+- Base bodies and hair: Universal Base Characters by [Quaternius](https://quaternius.com)
+- Human, bird and dog animation: [Mesh2Motion](https://mesh2motion.org)
+
+The bars, signs, clothes, boats, stage, van, palms, shaders and effects are original to this game.

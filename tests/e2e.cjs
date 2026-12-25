@@ -14,13 +14,13 @@ async function until(page, fn, timeout = 30000) {
   require('fs').mkdirSync(OUT, { recursive: true });
   const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--autoplay-policy=no-user-gesture-required'] });
   const errors = [];
-  const tvCtx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+  const tvCtx = await browser.newContext({ viewport: { width: 960, height: 540 } });
   const tv = await tvCtx.newPage();
   tv.setDefaultTimeout(150000);
   tv.on('console', m => { if (m.type() === 'error' || m.type() === 'warning') errors.push('TV: ' + m.text()); });
   tv.on('pageerror', e => errors.push('TV pageerror: ' + e.message));
-  await tv.goto(BASE + '/tv');
-  await until(tv, () => /^[A-Z]{4}$/.test(document.getElementById('code').textContent));
+  await tv.goto(BASE + '/tv?q=low');   // lowest quality: this runs without a graphics card
+  await until(tv, () => /^[A-Z]{4}$/.test(document.getElementById('code').textContent), 180000);
   const code = await tv.$eval('#code', e => e.textContent);
   console.log('room', code);
   const names = ['Tiki Tom', '', 'Sandy Pints'];
