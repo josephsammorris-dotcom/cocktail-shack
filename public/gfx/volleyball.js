@@ -48,7 +48,7 @@ export class Volleyball {
   }
 
   // ---------------------------------------------------------------- fixture lifecycle
-  setMatch(fixture) { const was = this.group.visible; this.fixture = fixture; this.group.visible = !!fixture; if (fixture && !was) { this.abandoned = false; this.mode = 'warmup'; this.sets = [0, 0]; this.points = [0, 0]; this.flashText = null; this.rnd = mulberry(fixture.seed || 7); this.newRally(0, true); } this.drawBoard(); }
+  setMatch(fixture) { const was = this.group.visible; this.fixture = fixture; this.group.visible = !!fixture; if (fixture && (!was || this.mode === 'done')) { this.abandoned = false; this.mode = 'warmup'; this.sets = [0, 0]; this.points = [0, 0]; this.flashText = null; this.rnd = mulberry(fixture.seed || 7); this.newRally(0, true); } this.drawBoard(); }
   startMatch(fixture) {
     if (!fixture?.match) { this.setMatch(null); return; } this.setMatch(fixture); this.mode = 'match'; this.sets = [0, 0]; this.points = [0, 0]; this.flashText = null; this.rnd = mulberry(fixture.seed || 1);
     this.abandoned = false;                       // an abandoned match (seagulls or a storm) never finishes: no sets are awarded
